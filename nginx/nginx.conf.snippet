@@ -1,0 +1,37 @@
+# ---------------------------------------------------------------------------
+# nginx.conf.snippet
+#
+# Add the stream {} block to /etc/nginx/nginx.conf
+# Place it at the TOP LEVEL — outside (and after) the http {} block.
+#
+# BEFORE modifying, back up your existing nginx.conf:
+#   sudo cp /etc/nginx/nginx.conf /etc/nginx/nginx.conf.bak
+#
+# Then append (or merge) the block below into /etc/nginx/nginx.conf.
+# ---------------------------------------------------------------------------
+
+stream {
+    # Custom log format for TCP proxy sessions
+    log_format proxy '$remote_addr [$time_local] $protocol '
+                     '$status $bytes_sent $bytes_received '
+                     '$session_time -> $upstream_addr';
+
+    access_log /var/log/nginx/stream_access.log proxy;
+
+    # SNI routing rules live here
+    include /etc/nginx/stream.d/*.conf;
+}
+
+# ---------------------------------------------------------------------------
+# VERIFICATION
+#   After saving, run:
+#       sudo nginx -t          # must return "syntax is ok"
+#       sudo systemctl reload nginx
+#
+# STREAM MODULE CHECK
+#   nginx -V 2>&1 | grep -o 'with-stream[^ ]*'
+#   Should show: --with-stream --with-stream_ssl_preread_module
+#
+#   If not present, install the full package:
+#       sudo apt install nginx-full
+# ---------------------------------------------------------------------------

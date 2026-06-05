@@ -1,0 +1,102 @@
+# ---------------------------------------------------------------------------
+# Clash Meta (mihomo) client configuration
+# VLESS + Reality — personal proxy through Azure VM
+#
+# Replace ALL "REPLACE_WITH_*" values with the outputs from generate-keys.sh
+# ---------------------------------------------------------------------------
+
+mixed-port: 7890          # HTTP + SOCKS5 on a single port
+allow-lan: false          # set true only on a trusted LAN (e.g. local Wi-Fi)
+bind-address: "*"
+mode: rule
+log-level: warning
+ipv6: false
+
+external-controller: 127.0.0.1:9090   # Clash dashboard / API (local only)
+# secret: "REPLACE_WITH_A_RANDOM_DASHBOARD_PASSWORD"
+
+# ── DNS ───────────────────────────────────────────────────────────────────
+dns:
+  enable: true
+  ipv6: false
+  listen: 0.0.0.0:1053
+
+  # fake-ip avoids real-IP leaks; the range is private/non-routable
+  enhanced-mode: fake-ip
+  fake-ip-range: 198.18.0.1/16
+
+  # Do not fake-ip for LAN and special-use addresses
+  fake-ip-filter:
+    - "*.lan"
+    - "*.local"
+    - localhost.ptlogin2.qq.com
+
+  nameserver:
+    - https://1.1.1.1/dns-query
+    - https://8.8.8.8/dns-query
+
+  fallback:
+    - tls://1.0.0.1:853
+
+  fallback-filter:
+    geoip: true
+    geoip-code: CN
+    ipcidr:
+      - 240.0.0.0/4
+
+# ── Proxies ───────────────────────────────────────────────────────────────
+proxies:
+  - name: "VPS-Reality"
+    type: vless
+
+    # proxy.cloudphotos.top resolves to 172.188.17.176 via DNS A record.
+    # The actual TLS SNI used in the handshake is "servername" below,
+    # NOT this hostname — that is how Reality camouflage works.
+    server: proxy.cloudphotos.top      # resolves to 172.188.17.176
+    port: 443                         # Nginx stream forwards to sing-box :8443
+
+    uuid: "cb05dd25-3e20-427a-a8ed-2500fb0bbf60"
+    network: tcp
+    tls: true
+    flow: xtls-rprx-vision            # required for XTLS-Vision anti-detection
+
+    # Must match sing-box server config → tls.server_name AND
+    # tls.reality.handshake.server
+    servername: www.microsoft.com
+
+    reality-opts:
+      public-key: "gl34NJ6lERc4C9rBdySq9_av-q2jeI-A7vov93Tmkk8"
+      short-id:   "4c6ac400"
+
+    # Mimic a real browser TLS fingerprint (must be a supported option)
+    # Options: chrome | firefox | safari | ios | android | edge | 360 | qq | random
+    client-fingerprint: chrome
+
+# ── Proxy groups ──────────────────────────────────────────────────────────
+proxy-groups:
+  - name: "PROXY"
+    type: select
+    proxies:
+      - VPS-Reality
+      - DIRECT
+
+  - name: "Auto-Latency"
+    type: url-test
+    proxies:
+      - VPS-Reality
+    url: "http://www.gstatic.com/generate_204"
+    interval: 300
+    tolerance: 50
+
+# ── Rules ─────────────────────────────────────────────────────────────────
+# Tune to your needs.  This is a conservative baseline that:
+#   - sends LAN/private traffic direct
+#   - sends everything else through the proxy
+rules:
+  - GEOIP,LAN,DIRECT
+  - GEOIP,private,DIRECT
+  - IP-CIDR,127.0.0.0/8,DIRECT
+  - IP-CIDR,10.0.0.0/8,DIRECT
+  - IP-CIDR,172.16.0.0/12,DIRECT
+  - IP-CIDR,192.168.0.0/16,DIRECT
+  - MATCH,PROXY

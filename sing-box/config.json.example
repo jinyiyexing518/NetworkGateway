@@ -1,0 +1,85 @@
+{
+  "log": {
+    "level": "warn",
+    "timestamp": true
+  },
+
+  "inbounds": [
+    {
+      "type": "vless",
+      "tag": "vless-reality-in",
+
+      // sing-box listens on all interfaces inside the container.
+      // Docker maps this to 127.0.0.1:8443 on the host (see docker-compose.yml).
+      "listen": "0.0.0.0",
+      "listen_port": 8443,
+
+      "users": [
+        {
+          // Generate with: docker run --rm ghcr.io/sagernet/sing-box generate uuid
+          "uuid": "REPLACE_WITH_YOUR_UUID",
+
+          // xtls-rprx-vision provides best performance and avoids TLS-in-TLS detection
+          "flow": "xtls-rprx-vision"
+        }
+      ],
+
+      "tls": {
+        "enabled": true,
+
+        // server_name must match the Reality "handshake" server below.
+        // This is what clients present as SNI — choose a high-traffic HTTPS site.
+        "server_name": "www.microsoft.com",
+
+        "reality": {
+          "enabled": true,
+
+          // The camouflage target: a real, TLS-1.3-capable website.
+          // Non-authorised clients are silently forwarded there, making the
+          // server indistinguishable from the legitimate site.
+          "handshake": {
+            "server": "www.microsoft.com",
+            "server_port": 443
+          },
+
+          // Generate keypair: docker run --rm ghcr.io/sagernet/sing-box generate reality-keypair
+          // Keep PrivateKey here; put PublicKey in Clash Meta client config.
+          "private_key": "REPLACE_WITH_PRIVATE_KEY",
+
+          // Generate: openssl rand -hex 4   (4–8 bytes, hex-encoded)
+          // Multiple short IDs are supported; add more for additional devices.
+          "short_id": [
+            "REPLACE_WITH_SHORT_ID"
+          ]
+        }
+      }
+    }
+  ],
+
+  "outbounds": [
+    {
+      "type": "direct",
+      "tag": "direct"
+    },
+    {
+      // Used to answer DNS queries that arrive through the tunnel
+      "type": "dns",
+      "tag": "dns-out"
+    },
+    {
+      "type": "block",
+      "tag": "block"
+    }
+  ],
+
+  "route": {
+    "rules": [
+      {
+        // Route DNS traffic to the internal DNS handler
+        "protocol": "dns",
+        "outbound": "dns-out"
+      }
+    ],
+    "final": "direct"
+  }
+}

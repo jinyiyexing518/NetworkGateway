@@ -1,0 +1,45 @@
+# sing-box VLESS+Reality proxy service
+# Bound to localhost only — Nginx stream module handles external TLS routing on :443
+# See README.md for full setup instructions
+
+services:
+  sing-box:
+    image: ghcr.io/sagernet/sing-box:${SING_BOX_VERSION:-latest}
+    container_name: sing-box
+    restart: unless-stopped
+
+    # Run as nobody (UID 65534) — port 8443 > 1024, no root needed
+    user: "65534:65534"
+
+    # Expose sing-box only on loopback; Nginx stream proxies external :443 here
+    ports:
+      - "127.0.0.1:8443:8443/tcp"
+
+    volumes:
+      # Config mounted read-only; set host perms to 644 (see README)
+      - ./sing-box/config.json:/etc/sing-box/config.json:ro
+
+    command: ["run", "-c", "/etc/sing-box/config.json"]
+
+    security_opt:
+      - no-new-privileges:true
+
+    # Immutable container filesystem; sing-box needs no writable layer
+    read_only: true
+    tmpfs:
+      - /tmp:mode=1777,size=32m
+
+    logging:
+      driver: json-file
+      options:
+        max-size: "10m"
+        max-file: "3"
+
+    # Resource guard — adjust to your VM size
+    deploy:
+      resources:
+        limits:
+          cpus: "1.0"
+          memory: 256M
+        reservations:
+          memory: 64M

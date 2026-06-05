@@ -1,0 +1,33 @@
+[Unit]
+Description=sing-box Proxy Stack (Docker Compose)
+Documentation=https://sing-box.sagernet.org
+After=docker.service network-online.target
+Requires=docker.service
+Wants=network-online.target
+
+[Service]
+Type=oneshot
+RemainAfterExit=yes
+
+# Override this path if the repo is not at /opt/sing-box-proxy
+# (setup.sh patches this automatically)
+WorkingDirectory=/opt/sing-box-proxy
+
+# Pull "missing" avoids re-pulling on every start; use "always" to auto-update
+ExecStart=/usr/bin/docker compose up -d --remove-orphans --pull missing
+ExecStop=/usr/bin/docker compose down
+ExecReload=/usr/bin/docker compose up -d --remove-orphans --pull missing
+
+# Give containers time to stop gracefully before SIGKILL
+TimeoutStartSec=120
+TimeoutStopSec=60
+
+# Restart the systemd unit itself if it fails (belt + braces with Docker's
+# own restart:unless-stopped policy on the container)
+Restart=on-failure
+RestartSec=10s
+StartLimitIntervalSec=120s
+StartLimitBurst=3
+
+[Install]
+WantedBy=multi-user.target

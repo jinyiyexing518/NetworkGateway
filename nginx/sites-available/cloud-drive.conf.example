@@ -1,0 +1,92 @@
+# ---------------------------------------------------------------------------
+# /etc/nginx/sites-available/cloud-drive.conf  (UPDATED)
+#
+# Migration guide: change listen port from 443 → 4430
+#
+# The Nginx stream block now owns :443 and passes cloud-drive SNI traffic here.
+# Everything else is identical to your existing configuration.
+#
+# STEPS
+#   1. Open your existing cloud-drive site config
+#      (usually /etc/nginx/sites-available/<your-site>.conf)
+#   2. Change every occurrence of:
+#          listen 443 ssl;
+#      to:
+#          listen 4430 ssl;
+#      (keep all other directives — certs, proxy_pass, headers — unchanged)
+#   3. If you use HTTP/2:
+#          listen 4430 ssl http2;
+#   4. Test: sudo nginx -t
+#   5. Reload: sudo systemctl reload nginx
+#
+# NOTE — real client IPs in access logs
+#   Because Nginx stream proxies via loopback, the HTTP server on :4430 will
+#   see 127.0.0.1 as the client IP.  To restore real IPs, enable PROXY protocol:
+#
+#   In stream block (proxy-routing.conf), add:
+#       proxy_protocol on;
+#
+#   In this HTTP server block, change:
+#       listen 4430 ssl proxy_protocol;
+#
+#   And add inside the server block:
+#       set_real_ip_from  127.0.0.1;
+#       real_ip_header    proxy_protocol;
+# ---------------------------------------------------------------------------
+
+# ── HTTP → HTTPS redirect (unchanged, stays on port 80) ────────────────────
+server {
+    listen      80;
+    server_name cloudphotos.top www.cloudphotos.top;
+
+    # Let's Encrypt ACME HTTP-01 challenge (certbot uses this)
+    location /.well-known/acme-challenge/ {
+        root /var/www/certbot;
+    }
+
+    location / {
+        return 301 https://$host$request_uri;
+    }
+}
+
+# ── Cloud drive HTTPS (MOVED from :443 to :4430) ───────────────────────────
+server {
+    # *** CHANGED: was "listen 443 ssl;" ***
+    listen 4430 ssl;
+    server_name cloudphotos.top www.cloudphotos.top;
+
+    # Certificates remain the same — certbot renewal is unaffected
+    ssl_certificate     /etc/letsencrypt/live/cloudphotos.top/fullchain.pem;
+    ssl_certificate_key /etc/letsencrypt/live/cloudphotos.top/privkey.pem;
+
+    # TLS hardening
+    ssl_protocols             TLSv1.2 TLSv1.3;
+    ssl_ciphers               ECDHE-ECDSA-AES128-GCM-SHA256:ECDHE-RSA-AES128-GCM-SHA256:ECDHE-ECDSA-AES256-GCM-SHA384:ECDHE-RSA-AES256-GCM-SHA384:ECDHE-ECDSA-CHACHA20-POLY1305:ECDHE-RSA-CHACHA20-POLY1305:DHE-RSA-AES128-GCM-SHA256;
+    ssl_prefer_server_ciphers off;
+    ssl_session_cache         shared:SSL:10m;
+    ssl_session_timeout       1d;
+    ssl_session_tickets       off;
+
+    # OCSP stapling
+    ssl_stapling        on;
+    ssl_stapling_verify on;
+    resolver            1.1.1.1 8.8.8.8 valid=300s;
+    resolver_timeout    5s;
+
+    # Security headers
+    add_header Strict-Transport-Security "max-age=63072000; includeSubDomains; preload" always;
+    add_header X-Frame-Options           DENY                                            always;
+    add_header X-Content-Type-Options    nosniff                                         always;
+    add_header Referrer-Policy           "no-referrer-when-downgrade"                    always;
+
+    # ── PASTE YOUR EXISTING CLOUD DRIVE LOCATION BLOCKS BELOW ──────────────
+    # e.g. for Nextcloud / ownCloud / AList / CasaOS / etc.
+
+    # location / {
+    #     proxy_pass         http://127.0.0.1:5244;
+    #     proxy_set_header   Host              $host;
+    #     proxy_set_header   X-Real-IP         $remote_addr;
+    #     proxy_set_header   X-Forwarded-For   $proxy_add_x_forwarded_for;
+    #     proxy_set_header   X-Forwarded-Proto $scheme;
+    # }
+}
