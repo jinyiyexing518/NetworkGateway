@@ -62,24 +62,12 @@
       "tag": "direct"
     },
     {
-      // Used to answer DNS queries that arrive through the tunnel
-      "type": "dns",
-      "tag": "dns-out"
-    },
-    {
       "type": "block",
       "tag": "block"
     }
   ],
 
   "route": {
-    "rules": [
-      {
-        // Route DNS traffic to the internal DNS handler
-        "protocol": "dns",
-        "outbound": "dns-out"
-      }
-    ],
     "final": "direct"
   }
 }
